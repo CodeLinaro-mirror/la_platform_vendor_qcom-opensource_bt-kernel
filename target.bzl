@@ -235,3 +235,13 @@ def define_shikra():
         ]
     )
 
+def define_shikra_tiny():
+    define_bt_modules(
+        target = "shikra_tiny",
+        modules = [
+            "btpower",
+         ],
+         config_options = [
+             "CONFIG_MSM_BT_POWER",
+        ]
+    )

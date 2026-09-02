@@ -4,6 +4,7 @@ targets = [
     "gen3auto",
     "lahaina",
     "shikra",
+    "shikra_tiny",
     "sun",
     "vienna",
     "parrot",
