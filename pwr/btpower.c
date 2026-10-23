@@ -1054,7 +1054,7 @@ static int bt_configure_gpios(int on)
 static int handle_pwr_disable_req(int core, int reg_num, int retenion_state, int fmd_state)
 {
 	struct vreg_data *vregs;
-	int rc;
+	int rc = 0;
 
 	for (int i = 0; i < reg_num; i++) {
 		if (core == BT_CORE)
@@ -1772,7 +1772,7 @@ static int get_power_dt_pinfo(struct platform_device *pdev)
 			pwr_data->compatible, pwr_data->bt_num_vregs);
 
 	}
-	return rc;
+	return 0;
 }
 
 static int bt_power_populate_dt_pinfo(struct platform_device *pdev)
