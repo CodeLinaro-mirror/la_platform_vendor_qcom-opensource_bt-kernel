@@ -25,6 +25,8 @@
 #include <linux/uaccess.h>
 #include <linux/of_device.h>
 #include <linux/version.h>
+#include <linux/pm_domain.h>
+#include <linux/pm_wakeup.h>
 #include <soc/qcom/cmd-db.h>
 #include "btpower.h"
 #if (defined CONFIG_BT_SLIM)
@@ -1173,8 +1175,32 @@ static void bt_power_pdc_init_params (struct btpower_platform_data *pdata)
 static inline bool
 btpower_is_fw_managed(struct btpower_platform_data *pdata)
 {
-	return of_property_read_bool(pdata->pdev->dev.of_node,
+	bool ret;
+
+	ret = of_property_read_bool(pdata->pdev->dev.of_node,
 		"qcom,firmware-managed-resources");
+	pdata->genpd_suspend_on =
+		of_property_read_bool(pdata->pdev->dev.of_node,
+				      "qcom,genpd-suspend-on");
+
+	return ret;
+}
+
+static struct device *btpower_find_pd_dev_by_name(
+	struct btpower_platform_data *pdata, const char *name)
+{
+	struct device *dev = &pdata->pdev->dev;
+	const char *pd_name;
+	int i;
+
+	for (i = 0; i < pdata->num_pds; i++) {
+		if (of_property_read_string_index(dev->of_node,
+				"power-domain-names", i, &pd_name))
+			continue;
+		if (!strcmp(pd_name, name) && !IS_ERR_OR_NULL(pdata->pd_devs[i]))
+			return pdata->pd_devs[i];
+	}
+	return NULL;
 }
 
 static void btpower_pm_domain_detach(struct btpower_platform_data *pdata)
@@ -1186,6 +1212,18 @@ static void btpower_pm_domain_detach(struct btpower_platform_data *pdata)
 
 	pm_runtime_dont_use_autosuspend(&pdata->pdev->dev);
 	pm_runtime_disable(&pdata->pdev->dev);
+
+	/* Clear before detach: pm_domain pointer becomes NULL after detach. */
+	if (pdata->genpd_suspend_on) {
+		struct device *bt_gpio_dev =
+			btpower_find_pd_dev_by_name(pdata, "bt_gpio");
+		if (bt_gpio_dev && bt_gpio_dev->pm_domain) {
+			struct generic_pm_domain *genpd =
+				pd_to_genpd(bt_gpio_dev->pm_domain);
+			if (genpd)
+				genpd->flags &= ~GENPD_FLAG_ACTIVE_WAKEUP;
+		}
+	}
 
 	for (i = pdata->num_pds - 1; i >= 0; i--) {
 		pr_info("%s: detaching power domain %d\n", __func__, i);
@@ -1237,6 +1275,20 @@ static int btpower_pm_domain_attach(struct btpower_platform_data *pdata)
 		}
 	}
 
+	/* bt_gpio: keep BT_EN HIGH during STR via GENPD_FLAG_ACTIVE_WAKEUP. */
+	if (!ret && pdata->genpd_suspend_on) {
+		struct device *bt_gpio_dev =
+			btpower_find_pd_dev_by_name(pdata, "bt_gpio");
+		if (bt_gpio_dev && bt_gpio_dev->pm_domain) {
+			struct generic_pm_domain *genpd =
+				pd_to_genpd(bt_gpio_dev->pm_domain);
+			if (genpd) {
+				genpd->flags |= GENPD_FLAG_ACTIVE_WAKEUP;
+				pr_info("%s: bt_gpio set as active-wakeup\n", __func__);
+			}
+		}
+	}
+
 	return ret;
 }
 
@@ -1281,6 +1333,17 @@ int btpower_pm_enable(struct btpower_platform_data *pdata)
 	if (pdata->num_pds <= 0 || pdata->num_pds > NUM_POWER_DOMAIN)
 		return -EINVAL;
 
+	if (pdata->genpd_suspend_on) {
+		struct device *bt_gpio_dev =
+			btpower_find_pd_dev_by_name(pdata, "bt_gpio");
+		if (bt_gpio_dev) {
+			ret = device_init_wakeup(bt_gpio_dev, true);
+			if (ret)
+				pr_err("%s: Failed to init bt_gpio wakeup source, err = %d\n",
+				       __func__, ret);
+		}
+	}
+
 	for (i = 0; i < pdata->num_pds; i++) {
 		ret = btpower_fw_managed_power_domain(pdata, i, true);
 		if (ret)
@@ -1288,8 +1351,16 @@ int btpower_pm_enable(struct btpower_platform_data *pdata)
 		msleep(50);
 	}
 
-	if (ret && i > 0)
-		btpower_fw_managed_power_domain(pdata, i - 1, false);
+	if (ret) {
+		if (i > 0)
+			btpower_fw_managed_power_domain(pdata, i - 1, false);
+		if (pdata->genpd_suspend_on) {
+			struct device *bt_gpio_dev =
+				btpower_find_pd_dev_by_name(pdata, "bt_gpio");
+			if (bt_gpio_dev)
+				device_init_wakeup(bt_gpio_dev, false);
+		}
+	}
 
 	return ret;
 }
@@ -1303,6 +1374,13 @@ int btpower_pm_disable(struct btpower_platform_data *pdata)
 
 	for (i = pdata->num_pds - 1; i >= 0; i--)
 		ret = btpower_fw_managed_power_domain(pdata, i, false);
+
+	if (pdata->genpd_suspend_on) {
+		struct device *bt_gpio_dev =
+			btpower_find_pd_dev_by_name(pdata, "bt_gpio");
+		if (bt_gpio_dev)
+			device_init_wakeup(bt_gpio_dev, false);
+	}
 
 	msleep(100);
 	return ret;
