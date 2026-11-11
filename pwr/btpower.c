@@ -1620,7 +1620,6 @@ static int get_gpio_dt_pinfo(struct platform_device *pdev)
 	int ret;
 	struct device_node *child;
 	struct pinctrl *pinctrl1;
-#ifdef CONFIG_FMD_ENABLE
 	struct pinctrl_state *sw_ctrl;
 	struct pinctrl_state *bt_en;
 	child = pdev->dev.of_node;
@@ -1628,7 +1627,6 @@ static int get_gpio_dt_pinfo(struct platform_device *pdev)
 	pinctrl1 =  devm_pinctrl_get(&pdev->dev);
 	if (IS_ERR(pinctrl1)) {
 		pr_err("%s: Failed to get pinctrl: %ld\n", __func__, PTR_ERR(pinctrl1));
-		pinctrl1 = NULL;
 	}
 
 	pwr_data->bt_gpio_sys_rst =
@@ -1696,7 +1694,6 @@ static int get_gpio_dt_pinfo(struct platform_device *pdev)
 	} else {
 		pr_err("%s: pinctrl is null\n", __func__);
 	}
-#endif
 	pwr_data->bt_gpio_debug  = of_get_named_gpio(child,
 							"qcom,bt-debug-gpio", 0);
 	if (pwr_data->bt_gpio_debug < 0)
