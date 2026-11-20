@@ -1179,7 +1179,7 @@ free_pdata:
 	return ret;
 }
 
-static int bt_power_remove(struct platform_device *pdev)
+static void bt_power_remove(struct platform_device *pdev)
 {
 	dev_dbg(&pdev->dev, "%s\n", __func__);
 
@@ -1188,8 +1188,6 @@ static int bt_power_remove(struct platform_device *pdev)
 	bt_power_vreg_put();
 
 	kfree(bt_power_pdata);
-
-	return 0;
 }
 
 int btpower_register_slimdev(struct device *dev)
@@ -1436,7 +1434,7 @@ static int __init btpower_init(void)
 		goto chrdev_err;
 	}
 
-	bt_class = class_create(THIS_MODULE, "bt-dev");
+	bt_class = class_create("bt-dev");
 	if (IS_ERR(bt_class)) {
 		pr_err("%s: coudn't create class\n", __func__);
 		ret = -1;
@@ -1475,7 +1473,7 @@ driver_err:
  *
  * Return: 0 for success
  */
- int bt_aop_send_msg(struct btpower_platform_data *plat_priv, char *mbox_msg)
+ static int bt_aop_send_msg(struct btpower_platform_data *plat_priv, char *mbox_msg)
  {
 	struct qmp_pkt pkt;
 	int ret = 0;

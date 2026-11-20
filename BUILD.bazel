@@ -1,0 +1,12 @@
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load(":bt_platform_modules.bzl", "define_modules")
+
+package(default_visibility = ["//visibility:public"])
+
+ddk_headers(
+    name = "bt-platform-headers",
+    hdrs = glob(["include/*.h"]),
+    includes = ["include"],
+)
+
+define_modules()
