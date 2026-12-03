@@ -95,6 +95,7 @@ struct btpower_platform_data {
 	struct task_struct *reftask_obs;
 #endif
 	bool is_fw_managed_pwr;
+	bool genpd_suspend_on;
 	struct device **pd_devs;
 	int num_pds;
 };
